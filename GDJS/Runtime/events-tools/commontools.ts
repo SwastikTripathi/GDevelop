@@ -186,7 +186,7 @@ namespace gdjs {
        * @returns Return the cube root for the value.
        */
       export const cbrt = function (x: float): number {
-        return Math.pow(x, 1 / 3);
+        return Math.cbrt(x);
       };
 
       /**
@@ -196,7 +196,16 @@ namespace gdjs {
        * @returns Return the n-th root for the value.
        */
       export const nthroot = function (x: float, n: number): number {
-        return Math.pow(x, 1 / n);
+        // An odd root of a negative value is real (the cube root of -8 is -2),
+        // but Math.pow returns NaN for it.
+        const root =
+          x < 0 && Number.isInteger(n) && n % 2 !== 0
+            ? -Math.pow(-x, 1 / n)
+            : Math.pow(x, 1 / n);
+        // 1 / n is rounded, so Math.pow(64, 1 / 3) is 3.9999999999999996:
+        // use the nearest integer when it is the exact root.
+        const rounded = Math.round(root);
+        return rounded !== root && Math.pow(rounded, n) === x ? rounded : root;
       };
 
       /**
@@ -327,7 +336,8 @@ namespace gdjs {
        * @returns Return the value with all decimal places dropped.
        */
       export const trunc = function (x: float): number {
-        return x | 0;
+        // Not `x | 0`, which wraps values outside of the 32-bit integer range.
+        return Math.trunc(x);
       };
 
       /**
@@ -362,15 +372,31 @@ namespace gdjs {
        * @param {number} decimalPlace
        * @returns the rounded value
        */
+      /**
+       * Multiply a number by a power of ten by moving the decimal point of its
+       * shortest representation, so that no rounding error is added: 0.29 * 100
+       * is 28.999999999999996, but 0.29 shifted by 2 places is exactly 29.
+       * @param value The value, a finite number.
+       * @param places The number of places to move the decimal point to the right.
+       * @returns The value multiplied by 10 to the power of `places`.
+       */
+      const shiftDecimalPoint = (value: float, places: integer): number => {
+        const [mantissa, exponent] = String(value).split('e');
+        return Number(
+          mantissa + 'e' + ((exponent ? Number(exponent) : 0) + places)
+        );
+      };
+
       export const roundTo = function (
         value: float,
         decimalPlace: number
       ): number {
         if (!decimalPlace || !Number.isInteger(decimalPlace))
           return Math.round(value);
-        return (
-          Math.round(value * Math.pow(10, decimalPlace)) /
-          Math.pow(10, decimalPlace)
+        if (!Number.isFinite(value)) return value;
+        return shiftDecimalPoint(
+          Math.round(shiftDecimalPoint(value, decimalPlace)),
+          -decimalPlace
         );
       };
 
@@ -386,9 +412,10 @@ namespace gdjs {
       ): number {
         if (!decimalPlace || !Number.isInteger(decimalPlace))
           return Math.floor(value);
-        return (
-          Math.floor(value * Math.pow(10, decimalPlace)) /
-          Math.pow(10, decimalPlace)
+        if (!Number.isFinite(value)) return value;
+        return shiftDecimalPoint(
+          Math.floor(shiftDecimalPoint(value, decimalPlace)),
+          -decimalPlace
         );
       };
 
@@ -404,9 +431,10 @@ namespace gdjs {
       ): number {
         if (!decimalPlace || !Number.isInteger(decimalPlace))
           return Math.ceil(value);
-        return (
-          Math.ceil(value * Math.pow(10, decimalPlace)) /
-          Math.pow(10, decimalPlace)
+        if (!Number.isFinite(value)) return value;
+        return shiftDecimalPoint(
+          Math.ceil(shiftDecimalPoint(value, decimalPlace)),
+          -decimalPlace
         );
       };
 
